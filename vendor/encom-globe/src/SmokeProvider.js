@@ -78,49 +78,38 @@ var SmokeProvider = function(scene, _opts){
     }
 
     this.opts = opts;
-    this.geometry = new THREE.Geometry();
-    this.attributes = {
-        myStartTime: {type: 'f', value: []},
-        myStartLat: {type: 'f', value: []},
-        myStartLon: {type: 'f', value: []},
-        altitude: {type: 'f', value: []},
-        active: {type: 'f', value: []}
-    };
+
+    this.positions = new Float32Array(opts.smokeCount * 3);
+    this.myStartTime = new Float32Array(opts.smokeCount);
+    this.myStartLat = new Float32Array(opts.smokeCount);
+    this.myStartLon = new Float32Array(opts.smokeCount);
+    this.altitudes = new Float32Array(opts.smokeCount);
+    this.actives = new Float32Array(opts.smokeCount);
+
+    this.geometry = new THREE.BufferGeometry();
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+    this.geometry.setAttribute('myStartTime', new THREE.BufferAttribute(this.myStartTime, 1));
+    this.geometry.setAttribute('myStartLat', new THREE.BufferAttribute(this.myStartLat, 1));
+    this.geometry.setAttribute('myStartLon', new THREE.BufferAttribute(this.myStartLon, 1));
+    this.geometry.setAttribute('altitude', new THREE.BufferAttribute(this.altitudes, 1));
+    this.geometry.setAttribute('active', new THREE.BufferAttribute(this.actives, 1));
 
     this.uniforms = {
-        currentTime: { type: 'f', value: 0.0},
-        color: { type: 'c', value: new THREE.Color("#aaa")},
+        currentTime: { value: 0.0},
+        color: { value: new THREE.Color("#aaa")},
     }
 
     var material = new THREE.ShaderMaterial( {
         uniforms:       this.uniforms,
-        attributes:     this.attributes,
         vertexShader:   vertexShader,
         fragmentShader: fragmentShader,
         transparent:    true
     });
 
-    for(var i = 0; i< opts.smokeCount; i++){
-        var vertex = new THREE.Vector3();
-        vertex.set(0,0,0);
-        this.geometry.vertices.push( vertex );
-        this.attributes.myStartTime.value[i] = 0.0;
-        this.attributes.myStartLat.value[i] = 0.0;
-        this.attributes.myStartLon.value[i] = 0.0;
-        this.attributes.altitude.value[i] = 0.0;
-        this.attributes.active.value[i] = 0.0;
-    }
-
-    this.attributes.myStartTime.needsUpdate = true;
-    this.attributes.myStartLat.needsUpdate = true;
-    this.attributes.myStartLon.needsUpdate = true;
-    this.attributes.altitude.needsUpdate = true;
-    this.attributes.active.needsUpdate = true;
-
     this.smokeIndex = 0;
     this.totalRunTime = 0;
 
-    scene.add( new THREE.ParticleSystem( this.geometry, material));
+    scene.add( new THREE.Points( this.geometry, material));
 
 };
 
@@ -132,23 +121,25 @@ SmokeProvider.prototype.setFire = function(lat, lon, altitude){
     var startSmokeIndex = this.smokeIndex;
 
     for(var i = 0; i< this.opts.smokePerPin; i++){
-        this.geometry.vertices[this.smokeIndex].set(point.x * altitude, point.y * altitude, point.z * altitude);
-        this.geometry.verticesNeedUpdate = true;
-        this.attributes.myStartTime.value[this.smokeIndex] = this.totalRunTime + (1000*i/this.opts.smokePerSecond + 1500);
-        this.attributes.myStartLat.value[this.smokeIndex] = lat;
-        this.attributes.myStartLon.value[this.smokeIndex] = lon;
-        this.attributes.altitude.value[this.smokeIndex] = altitude;
-        this.attributes.active.value[this.smokeIndex] = 1.0;
-
-        this.attributes.myStartTime.needsUpdate = true;
-        this.attributes.myStartLat.needsUpdate = true;
-        this.attributes.myStartLon.needsUpdate = true;
-        this.attributes.altitude.needsUpdate = true;
-        this.attributes.active.needsUpdate = true;
+        this.positions[this.smokeIndex*3] = point.x * altitude;
+        this.positions[this.smokeIndex*3+1] = point.y * altitude;
+        this.positions[this.smokeIndex*3+2] = point.z * altitude;
+        this.myStartTime[this.smokeIndex] = this.totalRunTime + (1000*i/this.opts.smokePerSecond + 1500);
+        this.myStartLat[this.smokeIndex] = lat;
+        this.myStartLon[this.smokeIndex] = lon;
+        this.altitudes[this.smokeIndex] = altitude;
+        this.actives[this.smokeIndex] = 1.0;
 
         this.smokeIndex++;
-        this.smokeIndex = this.smokeIndex % this.geometry.vertices.length;
+        this.smokeIndex = this.smokeIndex % this.opts.smokeCount;
     }
+
+    this.geometry.attributes.position.needsUpdate = true;
+    this.geometry.attributes.myStartTime.needsUpdate = true;
+    this.geometry.attributes.myStartLat.needsUpdate = true;
+    this.geometry.attributes.myStartLon.needsUpdate = true;
+    this.geometry.attributes.altitude.needsUpdate = true;
+    this.geometry.attributes.active.needsUpdate = true;
 
 
     return startSmokeIndex;
@@ -157,16 +148,16 @@ SmokeProvider.prototype.setFire = function(lat, lon, altitude){
 
 SmokeProvider.prototype.extinguish = function(index){
     for(var i = 0; i< this.opts.smokePerPin; i++){
-        this.attributes.active.value[(i + index) % this.opts.smokeCount] = 0.0;
-        this.attributes.active.needsUpdate = true;
+        this.actives[(i + index) % this.opts.smokeCount] = 0.0;
     }
+    this.geometry.attributes.active.needsUpdate = true;
 };
 
 SmokeProvider.prototype.changeAltitude = function(altitude, index){
     for(var i = 0; i< this.opts.smokePerPin; i++){
-        this.attributes.altitude.value[(i + index) % this.opts.smokeCount] = altitude;
-        this.attributes.altitude.needsUpdate = true;
+        this.altitudes[(i + index) % this.opts.smokeCount] = altitude;
     }
+    this.geometry.attributes.altitude.needsUpdate = true;
 
 };
 

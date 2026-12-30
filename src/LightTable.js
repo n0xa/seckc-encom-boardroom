@@ -444,14 +444,17 @@ function createWebGlTest(){
     var camera = new THREE.PerspectiveCamera( 50, canvas.width / canvas.height, 1, 400 );
     var cameraAngle=0;
     var scene = new THREE.Scene();
-    var splineGeometry = new THREE.Geometry();
+
+    var splinePoints = [];
+    var splineGeometry = new THREE.BufferGeometry();
     var splineMaterial = new THREE.LineBasicMaterial({
         color: 0x6FC0BA,
         opacity: 0,
         transparent: true
     });
 
-    var backdropGeometry = new THREE.Geometry();
+    var backdropPoints = [];
+    var backdropGeometry = new THREE.BufferGeometry();
     var backdropMaterial = new THREE.LineBasicMaterial({
         color: 0x1b2f2d,
         opacity: 1,
@@ -473,18 +476,19 @@ function createWebGlTest(){
     for(var i = 0; i< 500; i++){
         var y = calc(i-250) * Math.sin(2 * Math.PI * (i % 6) / 6 + i/500) + Math.cos(i) * 5;
         var z = calc(i-250) * Math.cos(2 * Math.PI * (i % 6) / 6 + i/500);
-        splineGeometry.vertices.push(new THREE.Vector3(i - 250, y, z));
+        splinePoints.push(new THREE.Vector3(i - 250, y, z));
     }
-    splineGeometry.verticesNeedUpdate = true;
+    splineGeometry.setFromPoints(splinePoints);
 
     var splineLine = new THREE.Line(splineGeometry, splineMaterial);
     scene.add(splineLine);
 
     for(var i = 0; i< 25; i++){
-        backdropGeometry.vertices.push(new THREE.Vector3(-500,100-i*8,-100));
-        backdropGeometry.vertices.push(new THREE.Vector3(500,100-i*8,-100));
+        backdropPoints.push(new THREE.Vector3(-500,100-i*8,-100));
+        backdropPoints.push(new THREE.Vector3(500,100-i*8,-100));
     }
-    var backdropLine = new THREE.Line(backdropGeometry, backdropMaterial, THREE.LinePieces);
+    backdropGeometry.setFromPoints(backdropPoints);
+    var backdropLine = new THREE.LineSegments(backdropGeometry, backdropMaterial);
     scene.add(backdropLine);
 
     renderer.render( scene, camera );

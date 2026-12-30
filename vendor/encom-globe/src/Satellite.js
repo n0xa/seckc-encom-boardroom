@@ -181,6 +181,7 @@ var Satellite = function(lat, lon, altitude, scene, _opts, canvas, texture){
     if(!canvas){
         this.canvas = createCanvas(numFrames, pixels, rows, waveStart, opts.numWaves, opts.waveColor, opts.coreColor, opts.shieldColor);
         this.texture = new THREE.Texture(this.canvas)
+        this.texture.colorSpace = THREE.SRGBColorSpace;
         this.texture.needsUpdate = true;
         repeatAt = Math.floor(numFrames-2*(numFrames-waveStart)/opts.numWaves)+1;
         this.animator = new TextureAnimator(this.texture,rows, numFrames/rows, numFrames, 80, repeatAt); 
@@ -260,6 +261,7 @@ Satellite.prototype.changeCanvas = function(numWaves, waveColor, coreColor, shie
 
     this.canvas = createCanvas(numFrames, pixels, rows, waveStart, numWaves, waveColor, coreColor, shieldColor);
     this.texture = new THREE.Texture(this.canvas)
+    this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.needsUpdate = true;
     repeatAt = Math.floor(numFrames-2*(numFrames-waveStart)/numWaves)+1;
     this.animator = new TextureAnimator(this.texture,rows, numFrames/rows, numFrames, 80, repeatAt); 

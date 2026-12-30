@@ -64,7 +64,9 @@ var Pin = function(lat, lon, text, altitude, scene, smokeProvider, _opts){
 
     /* the line */
 
-    this.lineGeometry = new THREE.Geometry();
+    this.lineGeometry = new THREE.BufferGeometry();
+    this.linePositions = new Float32Array(6);
+    this.lineGeometry.setAttribute('position', new THREE.BufferAttribute(this.linePositions, 3));
     lineMaterial = new THREE.LineBasicMaterial({
         color: opts.lineColor,
         linewidth: opts.lineWidth
@@ -72,19 +74,23 @@ var Pin = function(lat, lon, text, altitude, scene, smokeProvider, _opts){
 
     point = utils.mapPoint(lat,lon);
 
-    this.lineGeometry.vertices.push(new THREE.Vector3(point.x, point.y, point.z));
-    this.lineGeometry.vertices.push(new THREE.Vector3(point.x, point.y, point.z));
+    this.linePositions[0] = point.x;
+    this.linePositions[1] = point.y;
+    this.linePositions[2] = point.z;
+    this.linePositions[3] = point.x;
+    this.linePositions[4] = point.y;
+    this.linePositions[5] = point.z;
     this.line = new THREE.Line(this.lineGeometry, lineMaterial);
 
     /* the label */
 
     labelCanvas = utils.createLabel(text, 18, opts.labelColor, opts.font);
     labelTexture = new THREE.Texture(labelCanvas);
+    labelTexture.colorSpace = THREE.SRGBColorSpace;
     labelTexture.needsUpdate = true;
 
     labelMaterial = new THREE.SpriteMaterial({
        map : labelTexture,
-       useScreenCoordinates: false,
        opacity:0,
        depthTest: true,
        fog: true
@@ -97,6 +103,7 @@ var Pin = function(lat, lon, text, altitude, scene, smokeProvider, _opts){
    /* the top */
 
    topTexture = new THREE.Texture(createTopCanvas(opts.topColor));
+   topTexture.colorSpace = THREE.SRGBColorSpace;
    topTexture.needsUpdate = true;
    topMaterial = new THREE.SpriteMaterial({map: topTexture, depthTest: true, fog: true, opacity: 0});
    this.topSprite = new THREE.Sprite(topMaterial);
@@ -135,10 +142,10 @@ var Pin = function(lat, lon, text, altitude, scene, smokeProvider, _opts){
    .to( {x: point.x*altitude, y: point.y*altitude, z: point.z*altitude}, 1500 )
    .easing( TWEEN.Easing.Elastic.Out )
    .onUpdate(function(){
-       _this.lineGeometry.vertices[1].x = this.x;
-       _this.lineGeometry.vertices[1].y = this.y;
-       _this.lineGeometry.vertices[1].z = this.z;
-       _this.lineGeometry.verticesNeedUpdate = true;
+       _this.linePositions[3] = this.x;
+       _this.linePositions[4] = this.y;
+       _this.linePositions[5] = this.z;
+       _this.lineGeometry.attributes.position.needsUpdate = true;
    }).start();
 
     /* add to scene */
@@ -170,10 +177,10 @@ Pin.prototype.changeAltitude = function(altitude){
        if(_this.labelVisible){
            _this.labelSprite.position = {x: point.x*this.altitude*1.1, y: point.y*this.altitude + (point.y < 0 ? -15 : 30), z: point.z*this.altitude*1.1};
        }
-       _this.lineGeometry.vertices[1].x = point.x * this.altitude;
-       _this.lineGeometry.vertices[1].y = point.y * this.altitude;
-       _this.lineGeometry.vertices[1].z = point.z * this.altitude;
-       _this.lineGeometry.verticesNeedUpdate = true;
+       _this.linePositions[3] = point.x * this.altitude;
+       _this.linePositions[4] = point.y * this.altitude;
+       _this.linePositions[5] = point.z * this.altitude;
+       _this.lineGeometry.attributes.position.needsUpdate = true;
 
    })
    .onComplete(function(){

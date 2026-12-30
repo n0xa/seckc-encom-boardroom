@@ -23,6 +23,7 @@ var createMarkerTexture = function(markerColor) {
     });
 
     texture = new THREE.Texture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
 
     return texture;
@@ -93,11 +94,11 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
 
     labelCanvas = utils.createLabel(text.toUpperCase(), this.opts.fontSize, this.opts.labelColor, this.opts.font, this.opts.markerColor);
     labelTexture = new THREE.Texture(labelCanvas);
+    labelTexture.colorSpace = THREE.SRGBColorSpace;
     labelTexture.needsUpdate = true;
 
     labelMaterial = new THREE.SpriteMaterial({
         map : labelTexture,
-        useScreenCoordinates: false,
         opacity: 0,
         depthTest: true,
         fog: true
@@ -142,7 +143,13 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
           currentVert,
           update;
 
-        _this.geometrySpline = new THREE.Geometry();
+        var splineVertexCount = _this.opts.lineSegments + 1;
+
+        _this.splinePositions = new Float32Array(splineVertexCount * 3);
+        _this.dottedPositions = new Float32Array(splineVertexCount * 3);
+
+        _this.geometrySpline = new THREE.BufferGeometry();
+        _this.geometrySpline.setAttribute('position', new THREE.BufferAttribute(_this.splinePositions, 3));
         materialSpline = new THREE.LineBasicMaterial({
             color: this.opts.lineColor,
             transparent: true,
@@ -150,7 +157,8 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
             opacity: .5
         });
 
-        _this.geometrySplineDotted = new THREE.Geometry();
+        _this.geometrySplineDotted = new THREE.BufferGeometry();
+        _this.geometrySplineDotted.setAttribute('position', new THREE.BufferAttribute(_this.dottedPositions, 3));
         materialSplineDotted = new THREE.LineBasicMaterial({
             color: this.opts.lineColor,
             linewidth: 1,
@@ -164,7 +172,7 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
         pointList = [];
         pointList2 = [];
 
-        for(var j = 0; j< _this.opts.lineSegments + 1; j++){
+        for(var j = 0; j< splineVertexCount; j++){
             // var nextlat = ((90 + lat1 + j*1)%180)-90;
             // var nextlon = ((180 + lng1 + j*1)%360)-180;
 
@@ -178,15 +186,16 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
                 pointList2.push({lat: nextlat+1, lon: nextlon, index: j});
             }
             // var thisPoint = mapPoint(nextlat, nextlon);
-            sPoint = new THREE.Vector3(startPoint.x*1.2, startPoint.y*1.2, startPoint.z*1.2);
-            sPoint2 = new THREE.Vector3(startPoint.x*1.2, startPoint.y*1.2, startPoint.z*1.2);
-            // sPoint = new THREE.Vector3(thisPoint.x*1.2, thisPoint.y*1.2, thisPoint.z*1.2);
 
-            sPoint.globe_index = j;
-            sPoint2.globe_index = j;
+            // all vertices start at the marker's origin point and get
+            // drawn out toward the globe by update() below
+            _this.splinePositions[j*3] = startPoint.x*1.2;
+            _this.splinePositions[j*3+1] = startPoint.y*1.2;
+            _this.splinePositions[j*3+2] = startPoint.z*1.2;
 
-            _this.geometrySpline.vertices.push(sPoint);  
-            _this.geometrySplineDotted.vertices.push(sPoint2);  
+            _this.dottedPositions[j*3] = startPoint.x*1.2;
+            _this.dottedPositions[j*3+1] = startPoint.y*1.2;
+            _this.dottedPositions[j*3+2] = startPoint.z*1.2;
         }
 
 
@@ -199,20 +208,21 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
             var nextSpot = pointList.shift();
             var nextSpot2 = pointList2.shift();
 
-            for(var x = 0; x< _this.geometrySpline.vertices.length; x++){
+            for(var x = 0; x< splineVertexCount; x++){
 
-                currentVert = _this.geometrySpline.vertices[x];
                 currentPoint = utils.mapPoint(nextSpot.lat, nextSpot.lon);
-
-                currentVert2 = _this.geometrySplineDotted.vertices[x];
                 currentPoint2 = utils.mapPoint(nextSpot2.lat, nextSpot2.lon);
 
                 if(x >= nextSpot.index){
-                    currentVert.set(currentPoint.x*1.2, currentPoint.y*1.2, currentPoint.z*1.2);
-                    currentVert2.set(currentPoint2.x*1.19, currentPoint2.y*1.19, currentPoint2.z*1.19);
+                    _this.splinePositions[x*3] = currentPoint.x*1.2;
+                    _this.splinePositions[x*3+1] = currentPoint.y*1.2;
+                    _this.splinePositions[x*3+2] = currentPoint.z*1.2;
+                    _this.dottedPositions[x*3] = currentPoint2.x*1.19;
+                    _this.dottedPositions[x*3+1] = currentPoint2.y*1.19;
+                    _this.dottedPositions[x*3+2] = currentPoint2.z*1.19;
                 }
-                _this.geometrySpline.verticesNeedUpdate = true;
-                _this.geometrySplineDotted.verticesNeedUpdate = true;
+                _this.geometrySpline.attributes.position.needsUpdate = true;
+                _this.geometrySplineDotted.attributes.position.needsUpdate = true;
             }
             if(pointList.length > 0){
                 setTimeout(update,_this.opts.drawTime/_this.opts.lineSegments);
@@ -222,8 +232,10 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
 
         update();
 
-        this.scene.add(new THREE.Line(_this.geometrySpline, materialSpline));
-        this.scene.add(new THREE.Line(_this.geometrySplineDotted, materialSplineDotted, THREE.LinePieces));
+        _this.splineLine = new THREE.Line(_this.geometrySpline, materialSpline);
+        _this.dottedLine = new THREE.LineSegments(_this.geometrySplineDotted, materialSplineDotted);
+        this.scene.add(_this.splineLine);
+        this.scene.add(_this.dottedLine);
     }
 
     this.scene.add(this.marker);
@@ -237,19 +249,22 @@ Marker.prototype.remove = function(){
 
     var update = function(ref){
 
+        var splCount = ref.splinePositions.length / 3;
+
         for(var i = 0; i< x; i++){
-            ref.geometrySpline.vertices[i].set(ref.geometrySpline.vertices[i+1]);
-            ref.geometrySplineDotted.vertices[i].set(ref.geometrySplineDotted.vertices[i+1]);
-            ref.geometrySpline.verticesNeedUpdate = true;
-            ref.geometrySplineDotted.verticesNeedUpdate = true;
+            // shift every vertex up by one, retracting the line
+            ref.splinePositions.copyWithin(i*3, (i+1)*3, (i+2)*3);
+            ref.dottedPositions.copyWithin(i*3, (i+1)*3, (i+2)*3);
+            ref.geometrySpline.attributes.position.needsUpdate = true;
+            ref.geometrySplineDotted.attributes.position.needsUpdate = true;
         }
 
         x++;
-        if(x < ref.geometrySpline.vertices.length){
+        if(x < splCount){
             setTimeout(function(){update(ref)}, _this.opts.drawTime/_this.opts.lineSegments)
         } else {
-            _this.scene.remove(ref.geometrySpline);
-            _this.scene.remove(ref.geometrySplineDotted);
+            _this.scene.remove(ref.splineLine);
+            _this.scene.remove(ref.dottedLine);
         }
     }
 

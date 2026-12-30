@@ -87,21 +87,16 @@ var createParticles = function(){
         "}"
     ].join("\n");
 
-    var pointAttributes = {
-        lng: {type: 'f', value: null}
-    };
-
     this.pointUniforms = {
-        currentTime: { type: 'f', value: 0.0}
+        currentTime: { value: 0.0}
     }
 
     var pointMaterial = new THREE.ShaderMaterial( {
         uniforms:       this.pointUniforms,
-        attributes:     pointAttributes,
         vertexShader:   pointVertexShader,
         fragmentShader: pointFragmentShader,
         transparent:    true,
-        vertexColors: THREE.VertexColors,
+        vertexColors: true,
         side: THREE.DoubleSide
     });
 
@@ -109,11 +104,13 @@ var createParticles = function(){
 
     var geometry = new THREE.BufferGeometry();
 
-    geometry.addAttribute( 'index', Uint16Array, triangles * 3, 1 );
-    geometry.addAttribute( 'position', Float32Array, triangles * 3, 3 );
-    geometry.addAttribute( 'normal', Float32Array, triangles * 3, 3 );
-    geometry.addAttribute( 'color', Float32Array, triangles * 3, 3 );
-    geometry.addAttribute( 'lng', Float32Array, triangles * 3, 1 );
+    // WebGL2 supports 32-bit indices, so the old Uint16 + geometry.offsets
+    // chunking trick is no longer needed
+    geometry.setIndex( new THREE.BufferAttribute( new Uint32Array( triangles * 3 ), 1 ) );
+    geometry.setAttribute( 'position', new THREE.BufferAttribute( new Float32Array( triangles * 9 ), 3 ) );
+    geometry.setAttribute( 'normal', new THREE.BufferAttribute( new Float32Array( triangles * 9 ), 3 ) );
+    geometry.setAttribute( 'color', new THREE.BufferAttribute( new Float32Array( triangles * 9 ), 3 ) );
+    geometry.setAttribute( 'lng', new THREE.BufferAttribute( new Float32Array( triangles * 3 ), 1 ) );
 
     var lng_values = geometry.attributes.lng.array;
 
@@ -128,13 +125,11 @@ var createParticles = function(){
     // for indices to fit into 16 bit integer number
     // floor(2^16 / 3) = 21845
 
-    var chunkSize = 21845;
-
-    var indices = geometry.attributes.index.array;
+    var indices = geometry.index.array;
 
     for ( var i = 0; i < indices.length; i ++ ) {
 
-        indices[ i ] = i % ( 3 * chunkSize );
+        indices[ i ] = i;
 
     }
 
@@ -201,22 +196,6 @@ var createParticles = function(){
 
     }
 
-    geometry.offsets = [];
-
-    var offsets = triangles / chunkSize;
-
-    for ( var i = 0; i < offsets; i ++ ) {
-
-        var offset = {
-            start: i * chunkSize * 3,
-            index: i * chunkSize * 3,
-            count: Math.min( triangles - ( i * chunkSize ), chunkSize ) * 3
-        };
-
-        geometry.offsets.push( offset );
-
-    }
-
     geometry.computeBoundingSphere();
 
     this.hexGrid = new THREE.Mesh( geometry, pointMaterial );
@@ -234,7 +213,7 @@ var createIntroLines = function(){
     });
 
     for(var i = 0; i<this.introLinesCount; i++){
-        var geometry = new THREE.Geometry();
+        var points = [];
 
         var lat = Math.random()*180 + 90;
         var lon =  Math.random()*5;
@@ -249,8 +228,10 @@ var createIntroLines = function(){
             var thisPoint = utils.mapPoint(lat, lon - j * 5);
             sPoint = new THREE.Vector3(thisPoint.x*this.introLinesAltitude, thisPoint.y*this.introLinesAltitude, thisPoint.z*this.introLinesAltitude);
 
-            geometry.vertices.push(sPoint);  
+            points.push(sPoint);
         }
+
+        var geometry = new THREE.BufferGeometry().setFromPoints(points);
 
         this.introLines.add(new THREE.Line(geometry, introLinesMaterial));
 
@@ -318,9 +299,6 @@ function Globe(width, height, opts){
 
     this.renderer = new THREE.WebGLRenderer( { antialias: true } );
     this.renderer.setSize( this.width, this.height);
-
-    this.renderer.gammaInput = true;
-    this.renderer.gammaOutput = true;
 
     this.domElement = this.renderer.domElement;
 
