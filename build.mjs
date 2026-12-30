@@ -25,7 +25,12 @@ const shared = {
     // browserify used to shim `process` for CJS deps; three's .cjs wrapper
     // calls process.emitWarning at require time and jquery-ui checks
     // process.env, so provide a tiny browser shim in the bundle banner
-    define: { 'process.env.NODE_ENV': '"production"' },
+    // BOARDROOM_API_URL is inlined at build time by esbuild (the browser
+    // `process` shim below has no real env); default is the production URL.
+    define: {
+        'process.env.NODE_ENV': '"production"',
+        'process.env.BOARDROOM_API_URL': JSON.stringify(process.env.BOARDROOM_API_URL || "https://mhn.h-i-r.net/seckcapi/"),
+    },
     banner: {
         js: "var process = globalThis.process || { env: {}, platform: 'browser', browser: true, version: '', versions: {}, nextTick: function(fn){ return Promise.resolve().then(fn); }, emitWarning: function(){} };"
     },
