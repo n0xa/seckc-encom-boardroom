@@ -441,7 +441,11 @@ Boardroom.show = function(cb){
     //}
 
     setInterval(function(){
-        satbar.setZone(Math.floor(Math.random()*4-1));
+        // satbar is only created after the globe intro finishes; don't throw
+        // if the 7s tick lands before that (or after Boardroom.hide() nulled it)
+        if (satbar) {
+            satbar.setZone(Math.floor(Math.random()*4-1));
+        }
     }, 7000);
 
     setTimeout(function(){

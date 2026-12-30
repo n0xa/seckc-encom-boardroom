@@ -8,7 +8,7 @@ var vertexShader = [
     "attribute float myStartLat;",
     "attribute float myStartLon;",
     "attribute float altitude;",
-    "attribute float active;",
+    "attribute float aActive;",
     "uniform float currentTime;",
     "uniform vec3 color;",
     "varying vec4 vColor;",
@@ -32,11 +32,11 @@ var vertexShader = [
     "   if (dt < 0.0){",
     "      dt = 0.0;",
     "   }",
-    "   if (dt > 0.0 && active > 0.0) {",
+    "   if (dt > 0.0 && aActive > 0.0) {",
     "      dt = mod(dt,1500.0);",
     "   }",
     "   float opacity = 1.0 - dt/ 1500.0;",
-    "   if (dt == 0.0 || active == 0.0){",
+    "   if (dt == 0.0 || aActive == 0.0){",
     "      opacity = 0.0;",
     "   }",
     "   vec3 newPos = getPos(myStartLat, myStartLon - ( dt / 50.0));",
@@ -92,7 +92,7 @@ var SmokeProvider = function(scene, _opts){
     this.geometry.setAttribute('myStartLat', new THREE.BufferAttribute(this.myStartLat, 1));
     this.geometry.setAttribute('myStartLon', new THREE.BufferAttribute(this.myStartLon, 1));
     this.geometry.setAttribute('altitude', new THREE.BufferAttribute(this.altitudes, 1));
-    this.geometry.setAttribute('active', new THREE.BufferAttribute(this.actives, 1));
+    this.geometry.setAttribute('aActive', new THREE.BufferAttribute(this.actives, 1));
 
     this.uniforms = {
         currentTime: { value: 0.0},
@@ -139,7 +139,7 @@ SmokeProvider.prototype.setFire = function(lat, lon, altitude){
     this.geometry.attributes.myStartLat.needsUpdate = true;
     this.geometry.attributes.myStartLon.needsUpdate = true;
     this.geometry.attributes.altitude.needsUpdate = true;
-    this.geometry.attributes.active.needsUpdate = true;
+    this.geometry.attributes.aActive.needsUpdate = true;
 
 
     return startSmokeIndex;
@@ -150,7 +150,7 @@ SmokeProvider.prototype.extinguish = function(index){
     for(var i = 0; i< this.opts.smokePerPin; i++){
         this.actives[(i + index) % this.opts.smokeCount] = 0.0;
     }
-    this.geometry.attributes.active.needsUpdate = true;
+    this.geometry.attributes.aActive.needsUpdate = true;
 };
 
 SmokeProvider.prototype.changeAltitude = function(altitude, index){
