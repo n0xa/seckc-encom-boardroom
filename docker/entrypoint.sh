@@ -35,11 +35,11 @@ export CHN_SERVER_PROTOCOL="https"
 
 template_config "/templates/config.js.template" "/app/src/config.js"
 
-# Build the project with grunt
-echo "Building project with grunt..."
+# Build the project with esbuild
+echo "Building project with esbuild..."
 cd /app
 npm install --production=false
-grunt release
+npm run build
 
 # Verify production directory exists
 if [ ! -d "/app/production" ]; then

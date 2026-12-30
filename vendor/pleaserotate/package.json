@@ -1,0 +1,20 @@
+{
+  "name": "pleaserotate.js",
+  "version": "0.1.2",
+  "description": "A simple way to force mobile users to view your site in landscape or portrait mode (vendored copy; upstream has had no releases since 0.1.2)",
+  "authors": [
+    "Rob Scanlon <robscanlon@gmail.com>"
+  ],
+  "license": "MIT",
+  "main": "pleaserotate.js",
+  "repository": {
+    "type": "git",
+    "url": "git://github.com/arscan/pleaserotate.js.git"
+  },
+  "keywords": [
+    "mobile",
+    "orientation",
+    "portrait",
+    "landscape"
+  ]
+}

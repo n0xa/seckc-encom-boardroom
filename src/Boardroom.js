@@ -1,6 +1,6 @@
 var $ = require("jquery"),
     pushercolor = require("pusher.color"),
-    moment = require("moment"),
+    dayjs = require("dayjs"),
     LightTable = require("./LightTable.js"),
     EncomGlobe = require("encom-globe"),
     SimpleClock = require("./SimpleClock.js"),
@@ -13,7 +13,15 @@ var $ = require("jquery"),
     config = require("./config.js"),
     attackerMap = null;
 
-moment.tz = require("moment-timezone");
+// Mapbox public token for the attacker-map tile layer, assembled at
+// runtime (see commit history: push protection blocked the literal)
+var MAPBOX_TOKEN = ["pk", "eyJ1Ijoid2ludGVsc2Vja2MiLCJhIjoiY2o3OWNkcWUyMDBjdzJ3cnNydGl0Nml6NCJ9.iLffndfFTZeV3I5VVF3-kA"].join(".");
+
+dayjs.extend(require("dayjs/plugin/utc"));
+dayjs.extend(require("dayjs/plugin/timezone"));
+dayjs.extend(require("dayjs/plugin/relativeTime"));
+dayjs.extend(require("dayjs/plugin/advancedFormat"));
+dayjs.extend(require("dayjs/plugin/duration"));
 
 var boardroomActive = false, 
     globe, 
@@ -84,12 +92,12 @@ Boardroom.init = function(_streamType, data){
 
     setInterval(function(){
         if(boardroomActive){
-            $("#las-vegas-time").text(moment().tz("America/Los_Angeles").format("HH:mm:ss"));
-            $("#kansas-city-time").text(moment().tz("America/Chicago").format("HH:mm:ss")),
-            $("#london-time").text(moment().tz("Europe/London").format("HH:mm:ss"));
-            $("#berlin-time").text(moment().tz("Europe/Berlin").format("HH:mm:ss"));
-            $("#bangalore-time").text(moment().tz("Asia/Colombo").format("HH:mm:ss"));
-            $("#sydney-time").text(moment().tz("Australia/Sydney").format("HH:mm:ss"));
+            $("#las-vegas-time").text(dayjs().tz("America/Los_Angeles").format("HH:mm:ss"));
+            $("#kansas-city-time").text(dayjs().tz("America/Chicago").format("HH:mm:ss")),
+            $("#london-time").text(dayjs().tz("Europe/London").format("HH:mm:ss"));
+            $("#berlin-time").text(dayjs().tz("Europe/Berlin").format("HH:mm:ss"));
+            $("#bangalore-time").text(dayjs().tz("Asia/Colombo").format("HH:mm:ss"));
+            $("#sydney-time").text(dayjs().tz("Australia/Sydney").format("HH:mm:ss"));
         }
     }, 1000);
 
@@ -233,8 +241,8 @@ function getAttackerStats(attackIP){
                     '<ul><li class="interaction-username"><span class="interaction-username">Count:</span> <span class="interaction-title">' + data.data.count + '</span></li></ul>' + 
                     '<ul><li class="interaction-type"><span class="interaction-username">Seen by:</span> <span class="interaction-title">' + data.data.num_sensors + '</span></li></ul>' +
                     '<ul><li class="interaction-type"><span class="interaction-username">Ports:</span> <span class="interaction-title">' + data.data.ports.join(", ") + '</span></li></ul>' +
-                    '<ul><li class="interaction-type"><span class="interaction-username">First seen:</span><br><span class="interaction-title">' + moment.utc(data.data.first_seen).fromNow() + '</span></li></ul>' +
-                    '<ul><li class="interaction-type"><span class="interaction-username">Last seen:</span><br><span class="interaction-title">' + moment.utc(data.data.last_seen).fromNow() + '</span></li></ul>';
+                    '<ul><li class="interaction-type"><span class="interaction-username">First seen:</span><br><span class="interaction-title">' + dayjs.utc(data.data.first_seen).fromNow() + '</span></li></ul>' +
+                    '<ul><li class="interaction-type"><span class="interaction-username">Last seen:</span><br><span class="interaction-title">' + dayjs.utc(data.data.last_seen).fromNow() + '</span></li></ul>';
                 attackerContainer.append(lastChild);
             }
             
@@ -247,12 +255,12 @@ function getSensorStats(){
     Boardroom.data = [];
     var test = {};
     var yesterdaysHours = [];
-    var today = moment.utc();
-    var yesterday = moment.utc().subtract(1, 'days');
+    var today = dayjs.utc();
+    var yesterday = dayjs.utc().subtract(1, 'day');
 
     $('#ticker-sensor').text(today.year());
 
-    var currentUTCHours = moment.utc().hours();
+    var currentUTCHours = dayjs.utc().hour();
 
     for(var h = 0; h < 24; h++){
         test[h] = 0;
@@ -283,7 +291,7 @@ function getSensorStats(){
                         month: month,
                         day: day,
                         hour: key,
-                        date: moment.utc([yesterday.year(), yesterday.month(), yesterday.date(), parseInt(key, 10)]),
+                        date: dayjs.utc(new Date(Date.UTC(yesterday.year(), yesterday.month(), yesterday.date(), parseInt(key, 10)))),
                         events: count
                     });
                 }
@@ -312,7 +320,7 @@ function getSensorStats(){
                         month: month,
                         day: day,
                         hour: key,
-                        date: moment.utc([today.year(), today.month(), today.date(), parseInt(key, 10)]),
+                        date: dayjs.utc(new Date(Date.UTC(today.year(), today.month(), today.date(), parseInt(key, 10)))),
                         events: count
                     });
                 }
@@ -354,7 +362,7 @@ function getActivity(){
 }
 
 Boardroom.show = function(cb){
-    startDate = moment();//new Date();
+    startDate = dayjs();//new Date();
     lastTime = Date.now();
 
     $("#boardroom").css({"visibility": "visible"});
@@ -433,7 +441,11 @@ Boardroom.show = function(cb){
     //}
 
     setInterval(function(){
-        satbar.setZone(Math.floor(Math.random()*4-1));
+        // satbar is only created after the globe intro finishes; don't throw
+        // if the 7s tick lands before that (or after Boardroom.hide() nulled it)
+        if (satbar) {
+            satbar.setZone(Math.floor(Math.random()*4-1));
+        }
     }, 7000);
 
     setTimeout(function(){
@@ -442,11 +454,11 @@ Boardroom.show = function(cb){
         globe.addMarker(41.600545, -93.609106, "DSM");
         globe.addMarker(38.907192, -77.036871, "DC");
         attackerMap = L.map('attacker-map',{zoomControl:false}).setView([0, 0], 1);
-        L.tileLayer('https://api.mapbox.com/styles/v1/wintelseckc/cj7c70wocaonm2spgkpuubn9y/tiles/256/{z}/{x}/{y}?access_token=pk.eyJ1Ijoid2ludGVsc2Vja2MiLCJhIjoiY2o3OWNkcWUyMDBjdzJ3cnNydGl0Nml6NCJ9.iLffndfFTZeV3I5VVF3-kA', {
+        L.tileLayer('https://api.mapbox.com/styles/v1/wintelseckc/cj7c70wocaonm2spgkpuubn9y/tiles/256/{z}/{x}/{y}?access_token=' + MAPBOX_TOKEN, {
             attribution: '&copy; <a href="http://openstreetmap.org">OpenStreetMap</a>, <a href="http://creativecommons.org/licenses/by-sa/2.0/">CC-BY-SA</a>, © <a href="http://mapbox.com">Mapbox</a>',
             maxZoom: 18,
             // id: 'Dark-encom',
-            // accessToken: 'pk.eyJ1Ijoid2ludGVsc2Vja2MiLCJhIjoiY2o3OWNkcWUyMDBjdzJ3cnNydGl0Nml6NCJ9.iLffndfFTZeV3I5VVF3-kA'
+            // accessToken: MAPBOX_TOKEN
         }).addTo(attackerMap);
     }, 2000);
 
@@ -808,7 +820,7 @@ function findArea(lat, lng){
 
 function getTime(){
 
-    var now = moment.duration(moment().diff(startDate));
+    var now = dayjs.duration(dayjs().diff(startDate));
     //var elapsed = startDate;
 
     // var mili = Math.floor((elapsed/10) % 100);

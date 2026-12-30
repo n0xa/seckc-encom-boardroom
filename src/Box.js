@@ -21,6 +21,17 @@ var createSideCanvas = function(){
 
 };
 
+// parse "rrggbb" (no leading #) into raw {r,g,b} floats in 0..1,
+// bypassing three's color management so vertex colors match the
+// pre-r152 behavior of this app (values go straight to the shader)
+var parseHexRGB = function(hex){
+    return {
+        r: parseInt(hex.substr(0,2), 16) / 255,
+        g: parseInt(hex.substr(2,2), 16) / 255,
+        b: parseInt(hex.substr(4,2), 16) / 255
+    };
+};
+
 var Box = function(opts){
 
     // create the webgl context, renderer and camera
@@ -40,18 +51,12 @@ var Box = function(opts){
     this.trackers = [];
     this.trackerBalls = [];
 
-    // TEMP
-    // _this.container.appendChild( _this.specialPointCanvas);
-
     this.renderer = new THREE.WebGLRenderer( { antialias : true } );
-    // this.renderer = new THREE.CanvasRenderer( { clearAlpha: 1 } );
     this.renderer.setSize( this.width, this.height);
-    // this.renderer.autoClear = false;
     this.container.appendChild( this.renderer.domElement );
 
 
     this.camera = new THREE.PerspectiveCamera( 50, this.width / this.height, 1, 500 );
-    // this.camera = new THREE.OrthographicCamera( this.width/-2, this.width /2, this.height /2, this.height/-2, 1, 1000 );
     this.camera.position.z = this.cameraDistance;
 
     this.cameraAngle=(Math.PI * 2) * .5;
@@ -66,7 +71,15 @@ var Box = function(opts){
 
     /* tracker */
     var tracker = {};
-    this.trackerGeometry = new THREE.Geometry();
+
+    // max vertex count: 7 tracker lines, each pushing at most 4 vertices (2 pairs)
+    var maxTrackerVertices = 32;
+    var trackerPositions = new Float32Array(maxTrackerVertices * 3);
+
+    this.trackerGeometry = new THREE.BufferGeometry();
+    this.trackerGeometry.setAttribute('position', new THREE.BufferAttribute(trackerPositions, 3));
+    this.trackerVertexCount = 0;
+
     var trackerMaterial = new THREE.LineBasicMaterial({
         color: 0xFFFFFF,
         opacity: .3,
@@ -82,23 +95,27 @@ var Box = function(opts){
 
     });
     this.trackerBallTexture = new THREE.Texture(trackerBallCanvas);
+    this.trackerBallTexture.colorSpace = THREE.SRGBColorSpace;
     this.trackerBallTexture.needsUpdate = true;
 
-    // this.container.appendChild(this.trackerBallCanvas);
-
-    this.trackerBallMaterial = new THREE.SpriteMaterial({size: 10, 
-                                                        map: this.trackerBallTexture, 
+    this.trackerBallMaterial = new THREE.SpriteMaterial({map: this.trackerBallTexture,
                                                         opacity: 0,
                                                         depthTest: false});
 
     var forwardToBackCount = 0;
 
+    var pushTrackerVert = function(x, y, z){
+        var n = this.trackerVertexCount;
+        trackerPositions[n*3] = x;
+        trackerPositions[n*3+1] = y;
+        trackerPositions[n*3+2] = z;
+        this.trackerVertexCount++;
+    }.bind(this);
+
     for(var i = 0; i< 7; i++){
         var trackerX = Math.random() * this.boxWidth - this.boxWidth/2;
         var trackerY = Math.floor(.5 + Math.random()) * this.boxHeight;
         var trackerZ = Math.random() * this.boxDepth - this.boxDepth/2;
-        var verts = [];
-        var count = 0;
         var randSeed = Math.random();
         var randSeed2 = Math.random() + .3;
         var randSeed3 = Math.random();
@@ -109,10 +126,8 @@ var Box = function(opts){
 
             forwardToBackCount++;
 
-            var vert0 =  new THREE.Vector3(trackerX, trackerY, this.boxDepth/2);
-            var vert1 = new THREE.Vector3(trackerX, trackerY, -this.boxDepth/2);
-            this.trackerGeometry.vertices.push(vert0);
-            this.trackerGeometry.vertices.push(vert1);
+            pushTrackerVert(trackerX, trackerY, this.boxDepth/2);
+            pushTrackerVert(trackerX, trackerY, -this.boxDepth/2);
 
             var ball = new THREE.Sprite(this.trackerBallMaterial);
             ball.position.set(10,10,10);
@@ -121,27 +136,25 @@ var Box = function(opts){
             this.trackerBalls.push(ball);
 
             this.trackers.push({
-                update: (function(geo, a, balls, l, w, d, h, rand, rand2, rand3){
+                update: (function(geo, arr, a, balls, l, w, d, h, rand, rand2, rand3){
                     return function(time){
                         var posTime = Math.max(time, 3000);
-                        geo.vertices[a-2].x = Math.max(-w*rand3/2,Math.min(w*rand3/2, w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
-                        geo.vertices[a-2].z = Utils.sCurve(Math.min(1, time/2000)) * d/2;
-                        geo.vertices[a-1].x = Math.max(-w*rand3/2,Math.min(w*rand3/2, w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
-                        geo.vertices[a-1].z = -Utils.sCurve(Math.min(1, time/2000)) * d/2;
-                        geo.verticesNeedUpdate = true;
+                        arr[(a-2)*3] = Math.max(-w*rand3/2,Math.min(w*rand3/2, w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
+                        arr[(a-2)*3+2] = Utils.sCurve(Math.min(1, time/2000)) * d/2;
+                        arr[(a-1)*3] = Math.max(-w*rand3/2,Math.min(w*rand3/2, w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
+                        arr[(a-1)*3+2] = -Utils.sCurve(Math.min(1, time/2000)) * d/2;
+                        geo.attributes.position.needsUpdate = true;
 
-                        balls[l-1].position.set(geo.vertices[a-2].x, geo.vertices[a-2].y, geo.vertices[a-2].z);
+                        balls[l-1].position.set(arr[(a-2)*3], arr[(a-2)*3+1], arr[(a-2)*3+2]);
 
                     }
-                })(this.trackerGeometry, this.trackerGeometry.vertices.length, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight,randSeed, randSeed2, randSeed3)
+                })(this.trackerGeometry, trackerPositions, this.trackerVertexCount, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight,randSeed, randSeed2, randSeed3)
             });
 
             if(Math.random() < .3){
 
-                var vert2 = new THREE.Vector3(trackerX, this.boxHeight, this.boxDepth/2);
-                var vert3 = new THREE.Vector3(trackerX, 0, this.boxDepth/2);
-                this.trackerGeometry.vertices.push(vert2);
-                this.trackerGeometry.vertices.push(vert3);
+                pushTrackerVert(trackerX, this.boxHeight, this.boxDepth/2);
+                pushTrackerVert(trackerX, 0, this.boxDepth/2);
 
                 var ball = new THREE.Sprite(this.trackerBallMaterial);
                 ball.position.set(10,10,10);
@@ -150,26 +163,24 @@ var Box = function(opts){
                 this.trackerBalls.push(ball);
 
                 this.trackers.push({
-                    update: (function(geo, a, balls, l, w, d, h, rand, rand2, rand3){
+                    update: (function(geo, arr, a, balls, l, w, d, h, rand, rand2, rand3){
                         return function(time){
                             var posTime = Math.max(time, 3000);
-                            geo.vertices[a-2].x = Math.max(-w*rand3/2,Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
-                            geo.vertices[a-2].y = Utils.sCurve(Math.min(1, time/2000)) * h/2 + h/2;
-                            geo.vertices[a-1].x = Math.max(-w*rand3/2, Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
-                            geo.vertices[a-1].y = h/2 -Utils.sCurve(Math.min(1, time/2000)) * h/2;
-                            geo.verticesNeedUpdate = true;
+                            arr[(a-2)*3] = Math.max(-w*rand3/2,Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
+                            arr[(a-2)*3+1] = Utils.sCurve(Math.min(1, time/2000)) * h/2 + h/2;
+                            arr[(a-1)*3] = Math.max(-w*rand3/2, Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
+                            arr[(a-1)*3+1] = h/2 -Utils.sCurve(Math.min(1, time/2000)) * h/2;
+                            geo.attributes.position.needsUpdate = true;
 
-                            balls[l-1].position.set(geo.vertices[a-2].x, geo.vertices[a-2].y, geo.vertices[a-2].z);
+                            balls[l-1].position.set(arr[(a-2)*3], arr[(a-2)*3+1], arr[(a-2)*3+2]);
 
                         }
-                    })(this.trackerGeometry, this.trackerGeometry.vertices.length, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth,this.boxHeight, randSeed, randSeed2, randSeed3)
+                    })(this.trackerGeometry, trackerPositions, this.trackerVertexCount, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth,this.boxHeight, randSeed, randSeed2, randSeed3)
                 });
 
             }  else if(Math.random() > .7){
-                var vert2 = new THREE.Vector3(trackerX, this.boxHeight, -this.boxDepth/2);
-                var vert3 = new THREE.Vector3(trackerX, 0, -this.boxDepth/2);
-                this.trackerGeometry.vertices.push(vert2);
-                this.trackerGeometry.vertices.push(vert3);
+                pushTrackerVert(trackerX, this.boxHeight, -this.boxDepth/2);
+                pushTrackerVert(trackerX, 0, -this.boxDepth/2);
 
                 var ball = new THREE.Sprite(this.trackerBallMaterial);
                 ball.position.set(10,10,10);
@@ -178,29 +189,27 @@ var Box = function(opts){
                 this.trackerBalls.push(ball);
 
                 this.trackers.push({
-                    update: (function(geo, a, balls, l, w, d, h, rand, rand2, rand3){
+                    update: (function(geo, arr, a, balls, l, w, d, h, rand, rand2, rand3){
                         return function(time){
                             var posTime = Math.max(time, 3000);
-                            geo.vertices[a-2].x = Math.max(-w*rand3/2,Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
-                            geo.vertices[a-2].y = Utils.sCurve(Math.min(1, time/2000)) * h/2 + h/2;
-                            geo.vertices[a-1].x = Math.max(-w*rand3/2,Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
-                            geo.vertices[a-1].y = h/2-Utils.sCurve(Math.min(1, time/2000)) * h/2;
-                            geo.verticesNeedUpdate = true;
+                            arr[(a-2)*3] = Math.max(-w*rand3/2,Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
+                            arr[(a-2)*3+1] = Utils.sCurve(Math.min(1, time/2000)) * h/2 + h/2;
+                            arr[(a-1)*3] = Math.max(-w*rand3/2, Math.min(w*rand3/2,w * Math.cos(rand2 * (rand * w + posTime/1000)) / 2));
+                            arr[(a-1)*3+1] = h/2-Utils.sCurve(Math.min(1, time/2000)) * h/2;
+                            geo.attributes.position.needsUpdate = true;
 
-                            balls[l-1].position.set(geo.vertices[a-2].x, 0, geo.vertices[a-2].z);
+                            balls[l-1].position.set(arr[(a-2)*3], 0, arr[(a-2)*3+2]);
 
                         }
-                    })(this.trackerGeometry, this.trackerGeometry.vertices.length, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
+                    })(this.trackerGeometry, trackerPositions, this.trackerVertexCount, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
                 });
+
             }
 
         } else {
             // y axis
-            var vert0 = new THREE.Vector3(this.boxWidth/2, trackerY, trackerZ);
-            var vert1 = new THREE.Vector3(-this.boxWidth/2, trackerY, trackerZ);
-
-            this.trackerGeometry.vertices.push(vert0);
-            this.trackerGeometry.vertices.push(vert1);
+            pushTrackerVert(this.boxWidth/2, trackerY, trackerZ);
+            pushTrackerVert(-this.boxWidth/2, trackerY, trackerZ);
 
             var ball = new THREE.Sprite(this.trackerBallMaterial);
             ball.position.set(10,10,10);
@@ -209,26 +218,24 @@ var Box = function(opts){
             this.trackerBalls.push(ball);
 
             this.trackers.push({
-                update: (function(geo, a, balls, l, w, d, h, rand, rand2, rand3){
+                update: (function(geo, arr, a, balls, l, w, d, h, rand, rand2, rand3){
                     return function(time){
                         var posTime = Math.max(time, 3000);
-                        geo.vertices[a-2].z = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
-                        geo.vertices[a-1].z = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
-                        geo.vertices[a-2].x = Utils.sCurve(Math.min(1, time/2000)) * w/2;
-                        geo.vertices[a-1].x = -Utils.sCurve(Math.min(1, time/2000)) * w/2
-                        geo.verticesNeedUpdate = true;
+                        arr[(a-2)*3+2] = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
+                        arr[(a-1)*3+2] = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
+                        arr[(a-2)*3] = Utils.sCurve(Math.min(1, time/2000)) * w/2;
+                        arr[(a-1)*3] = -Utils.sCurve(Math.min(1, time/2000)) * w/2
+                        geo.attributes.position.needsUpdate = true;
 
-                        balls[l-1].position.set(geo.vertices[a-2].x, geo.vertices[a-2].y, geo.vertices[a-2].z);
+                        balls[l-1].position.set(arr[(a-2)*3], arr[(a-2)*3+1], arr[(a-2)*3+2]);
                     }
-                })(this.trackerGeometry, this.trackerGeometry.vertices.length, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
+                })(this.trackerGeometry, trackerPositions, this.trackerVertexCount, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
             });
 
             if(Math.random() < .3){
-                var vert2 = new THREE.Vector3(this.boxWidth/2, this.boxHeight, trackerZ);
-                var vert3 = new THREE.Vector3(this.boxWidth/2, 0, trackerZ);
 
-                this.trackerGeometry.vertices.push(vert2);
-                this.trackerGeometry.vertices.push(vert3);
+                pushTrackerVert(this.boxWidth/2, this.boxHeight, trackerZ);
+                pushTrackerVert(this.boxWidth/2, 0, trackerZ);
 
                 var ball = new THREE.Sprite(this.trackerBallMaterial);
                 ball.position.set(10,10,10);
@@ -237,26 +244,23 @@ var Box = function(opts){
                 this.trackerBalls.push(ball);
 
                 this.trackers.push({
-                    update: (function(geo, a, balls, l, w, d, h, rand, rand2, rand3){
+                    update: (function(geo, arr, a, balls, l, w, d, h, rand, rand2, rand3){
                         return function(time){
                             var posTime = Math.max(time, 3000);
-                            geo.vertices[a-2].z = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
-                            geo.vertices[a-1].z = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
-                            geo.vertices[a-2].y = h/2 + Utils.sCurve(Math.min(1, time/2000)) * h/2;
-                            geo.vertices[a-1].y = h/2 - Utils.sCurve(Math.min(1, time/2000)) * h/2;
-                            geo.verticesNeedUpdate = true;
+                            arr[(a-2)*3+2] = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
+                            arr[(a-1)*3+2] = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + posTime/1000)) / 2));
+                            arr[(a-2)*3+1] = h/2 + Utils.sCurve(Math.min(1, time/2000)) * h/2;
+                            arr[(a-1)*3+1] = h/2 - Utils.sCurve(Math.min(1, time/2000)) * h/2;
+                            geo.attributes.position.needsUpdate = true;
 
-                            balls[l-1].position.set(geo.vertices[a-2].x, geo.vertices[a-2].y, geo.vertices[a-2].z);
+                            balls[l-1].position.set(arr[(a-2)*3], arr[(a-2)*3+1], arr[(a-2)*3+2]);
                         }
-                    })(this.trackerGeometry, this.trackerGeometry.vertices.length, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
+                    })(this.trackerGeometry, trackerPositions, this.trackerVertexCount, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
                 });
 
             }  else if(Math.random() > .7){
-                var vert2 = new THREE.Vector3(-this.boxWidth/2, this.boxHeight, trackerZ);
-                var vert3 = new THREE.Vector3(-this.boxWidth/2, 0, trackerZ);
-
-                this.trackerGeometry.vertices.push(vert2);
-                this.trackerGeometry.vertices.push(vert3);
+                pushTrackerVert(-this.boxWidth/2, this.boxHeight, trackerZ);
+                pushTrackerVert(-this.boxWidth/2, 0, trackerZ);
 
                 var ball = new THREE.Sprite(this.trackerBallMaterial);
                 ball.position.set(10,10,10);
@@ -265,18 +269,18 @@ var Box = function(opts){
                 this.trackerBalls.push(ball);
 
                 this.trackers.push({
-                    update: (function(geo, a, balls, l, w, d, h, rand, rand2, rand3){
+                    update: (function(geo, arr, a, balls, l, w, d, h, rand, rand2, rand3){
                         return function(time){
                             var posTime = Math.max(time, 3000);
-                            geo.vertices[a-2].z = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + time/1000)) / 2));
-                            geo.vertices[a-1].z = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + time/1000)) / 2));
-                            geo.vertices[a-2].y = h/2 + Utils.sCurve(Math.min(1, time/2000)) * h/2;
-                            geo.vertices[a-1].y = h/2 - Utils.sCurve(Math.min(1, time/2000)) * h/2;
-                            geo.verticesNeedUpdate = true;
+                            arr[(a-2)*3+2] = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + time/1000)) / 2));
+                            arr[(a-1)*3+2] = Math.max(-d*rand3/2, Math.min(d*rand3/2, d * Math.cos(rand2 * (rand * d + time/1000)) / 2));
+                            arr[(a-2)*3+1] = h/2 + Utils.sCurve(Math.min(1, time/2000)) * h/2;
+                            arr[(a-1)*3+1] = h/2 - Utils.sCurve(Math.min(1, time/2000)) * h/2;
+                            geo.attributes.position.needsUpdate = true;
 
-                            balls[l-1].position.set(geo.vertices[a-2].x, geo.vertices[a-2].y, geo.vertices[a-2].z);
+                            balls[l-1].position.set(arr[(a-2)*3], arr[(a-2)*3+1], arr[(a-2)*3+2]);
                         }
-                    })(this.trackerGeometry, this.trackerGeometry.vertices.length, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
+                    })(this.trackerGeometry, trackerPositions, this.trackerVertexCount, this.trackerBalls, this.trackerBalls.length, this.boxWidth, this.boxDepth, this.boxHeight, randSeed, randSeed2, randSeed3)
                 });
 
             }
@@ -285,14 +289,15 @@ var Box = function(opts){
     }
 
 
-    this.scene.add(new THREE.Line(this.trackerGeometry, trackerMaterial, THREE.LinePieces));
+    this.trackerGeometry.setDrawRange(0, this.trackerVertexCount);
+    this.scene.add(new THREE.LineSegments(this.trackerGeometry, trackerMaterial));
 
     /* sides of box */
 
     var boxTexture = new THREE.Texture(createSideCanvas.call(this));
+    boxTexture.colorSpace = THREE.SRGBColorSpace;
     boxTexture.needsUpdate = true;
 
-    // this.container.appendChild( this.satelliteCanvas);
     this.sideMaterial = new THREE.MeshBasicMaterial({
         map : boxTexture,
         transparent: true,
@@ -325,10 +330,17 @@ var Box = function(opts){
     this.scene.add(mesh4);
 
     // create particle system
-    this.particleGeometry = new THREE.Geometry();
+    var particleCount = this.boxWidth * this.boxDepth;
+    var particlePositions = new Float32Array(particleCount * 3);
+    var particleColorsData = new Float32Array(particleCount * 3);
+    var particleOpacities = new Float32Array(particleCount);
+
+    this.particleGeometry = new THREE.BufferGeometry();
+    this.particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+    this.particleGeometry.setAttribute('color', new THREE.BufferAttribute(particleColorsData, 3));
+    this.particleGeometry.setAttribute('opacity', new THREE.BufferAttribute(particleOpacities, 1));
 
     this.particleVertexShader = [
-        "attribute vec3 color;",
         "attribute float opacity;",
         "varying vec4 vColor;",
         "void main()",
@@ -348,57 +360,67 @@ var Box = function(opts){
         "}"
     ].join("\n");
 
-    this.shaderAttributes = {
-        color: { type: 'c', value: []},
-        opacity: {type: 'f', value: []}
-    };
-
     this.shaderMaterial = new THREE.ShaderMaterial( {
         uniforms:       {},
-        attributes:     this.shaderAttributes,
         vertexShader:   this.particleVertexShader,
         fragmentShader: this.particleFragmentShader,
-        transparent:    true
+        transparent:    true,
+        vertexColors:   true
     });
 
 
-    for(var i = 0; i< this.boxWidth * this.boxDepth; i++){
+    for(var i = 0; i< particleCount; i++){
         var x = i % this.boxWidth - this.boxWidth/2;
         var z = (Math.floor(i / this.boxDepth) -this.boxDepth/2 );
-        var vertex = new THREE.Vector3();
-        vertex.x = x;
-        vertex.y = (this.boxHeight)*Math.sin(x/8)*Math.cos(z/8) * (((this.boxDepth/2)-Math.abs(x))/this.boxWidth/2) * ((this.boxDepth/2-Math.abs(z))/this.boxDepth/2);
-        vertex.z = z;
-        this.particleGeometry.vertices.push( vertex );
-        this.shaderAttributes.color.value[i] = new THREE.Color(0x00eeee);
-        this.shaderAttributes.opacity.value[i] = 0.0;
+        particlePositions[i*3] = x;
+        particlePositions[i*3+1] = (this.boxHeight)*Math.sin(x/8)*Math.cos(z/8) * (((this.boxDepth/2)-Math.abs(x))/this.boxWidth/2) * ((this.boxDepth/2-Math.abs(z))/this.boxDepth/2);
+        particlePositions[i*3+2] = z;
+        particleColorsData[i*3] = 0;
+        particleColorsData[i*3+1] = 238/255;
+        particleColorsData[i*3+2] = 238/255;
+        particleOpacities[i] = 0.0;
     }
 
     this.particleColors = [];
 
     for(var i = 0; i< 5; i++){
-        this.particleColors.push(new THREE.Color(pushercolor("#00eeee").blend("#ffcc00", i/4).hex6()));
+        this.particleColors.push(parseHexRGB(pushercolor("#00eeee").blend("#ffcc00", i/4).hex6()));
     }
 
-    var particleSystem = new THREE.ParticleSystem( this.particleGeometry, this.shaderMaterial);
+    var particleSystem = new THREE.Points( this.particleGeometry, this.shaderMaterial);
 
     this.scene.add( particleSystem);
 
-    this.frameGeometry = new THREE.Geometry();
+    // frame: 2 rows * 4 edges * 2 verts + 4 corner posts * 2 verts = 24 vertices
+    var maxFrameVertices = 32;
+    var framePositions = new Float32Array(maxFrameVertices * 3);
+
+    this.frameGeometry = new THREE.BufferGeometry();
+    this.frameGeometry.setAttribute('position', new THREE.BufferAttribute(framePositions, 3));
+    this.frameVertexCount = 0;
+
     var frameMaterial = new THREE.LineBasicMaterial({
         color: 0xFFFFFF,
         opacity: .5,
         transparent: true
     });
 
-    var maxTime = 2000;
-
     this.frameSegments = [];
 
-    var addFrameAnimation = function(point, start, end, startTime, endTime){
+    var pushFrameVert = function(x, y, z){
+        var n = this.frameVertexCount;
+        framePositions[n*3] = x;
+        framePositions[n*3+1] = y;
+        framePositions[n*3+2] = z;
+        this.frameVertexCount++;
+        return n;
+    }.bind(this);
+
+    var addFrameAnimation = function(vertIndex, start, end, startTime, endTime){
 
         this.frameSegments.push({
-            point: point,
+            vertIndex: vertIndex,
+            positions: framePositions,
             startTime: 1000 + startTime + start[1] * 200,
             endTime: 1000 + endTime + start[1] * 200,
             func: function(t){
@@ -412,45 +434,47 @@ var Box = function(opts){
     }
 
     for(var i = 0; i < 2; i++){
-        this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, i*2 - 2, this.boxDepth/2));
-        this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, i*2 - 2, this.boxDepth/2));
+        var v0 = pushFrameVert(this.boxWidth/2, i*2 - 2, this.boxDepth/2);
+        pushFrameVert(this.boxWidth/2, i*2 - 2, this.boxDepth/2);
 
-        addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [this.boxWidth/2, i*2 - 2, this.boxDepth/2], [this.boxWidth/2, i*2 - 2, -this.boxDepth/2], 0, 1000);
+        addFrameAnimation.call(this, v0, [this.boxWidth/2, i*2 - 2, this.boxDepth/2], [this.boxWidth/2, i*2 - 2, -this.boxDepth/2], 0, 1000);
 
-        this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, i*2 -2, -this.boxDepth/2));
-        this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, i*2 - 2, -this.boxDepth/2));
+        var v1 = pushFrameVert(this.boxWidth/2, i*2 -2, -this.boxDepth/2);
+        pushFrameVert(this.boxWidth/2, i*2 - 2, -this.boxDepth/2);
 
-        addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [this.boxWidth/2, i*2 - 2, -this.boxDepth/2], [-this.boxWidth/2, i*2 - 2, -this.boxDepth/2], 500, 1500);
+        addFrameAnimation.call(this, v1, [this.boxWidth/2, i*2 - 2, -this.boxDepth/2], [-this.boxWidth/2, i*2 - 2, -this.boxDepth/2], 500, 1500);
 
-        this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, i*2 - 2, -this.boxDepth/2));
-        this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, i*2 - 2, -this.boxDepth/2));
+        var v2 = pushFrameVert(-this.boxWidth/2, i*2 - 2, -this.boxDepth/2);
+        pushFrameVert(-this.boxWidth/2, i*2 - 2, -this.boxDepth/2);
 
-        addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [-this.boxWidth/2, i*2 - 2, -this.boxDepth/2], [-this.boxWidth/2, i*2 - 2, this.boxDepth/2], 1000, 2000);
+        addFrameAnimation.call(this, v2, [-this.boxWidth/2, i*2 - 2, -this.boxDepth/2], [-this.boxWidth/2, i*2 - 2, this.boxDepth/2], 1000, 2000);
 
-        this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, i*2 - 2, this.boxDepth/2));
-        this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, i*2 - 2, this.boxDepth/2));
+        var v3 = pushFrameVert(-this.boxWidth/2, i*2 - 2, this.boxDepth/2);
+        pushFrameVert(-this.boxWidth/2, i*2 - 2, this.boxDepth/2);
 
-        addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [-this.boxWidth/2, i*2 - 2, this.boxDepth/2], [this.boxWidth/2, i*2 - 2, this.boxDepth/2], 1500, 2500);
+        addFrameAnimation.call(this, v3, [-this.boxWidth/2, i*2 - 2, this.boxDepth/2], [this.boxWidth/2, i*2 - 2, this.boxDepth/2], 1500, 2500);
 
     }
 
-    this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, -2, this.boxDepth/2));
-    this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, -2, this.boxDepth/2));
-    addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [this.boxWidth/2, -2, this.boxDepth/2], [this.boxWidth/2, 0, this.boxDepth/2], 0, 500);
+    var v4 = pushFrameVert(this.boxWidth/2, -2, this.boxDepth/2);
+    pushFrameVert(this.boxWidth/2, -2, this.boxDepth/2);
+    addFrameAnimation.call(this, v4, [this.boxWidth/2, -2, this.boxDepth/2], [this.boxWidth/2, 0, this.boxDepth/2], 0, 500);
 
-    this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, -2, -this.boxDepth/2));
-    this.frameGeometry.vertices.push(new THREE.Vector3(this.boxWidth/2, -2, -this.boxDepth/2));
-    addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [this.boxWidth/2, -2, -this.boxDepth/2], [this.boxWidth/2, 0, -this.boxDepth/2], 500, 1000);
+    var v5 = pushFrameVert(this.boxWidth/2, -2, -this.boxDepth/2);
+    pushFrameVert(this.boxWidth/2, -2, -this.boxDepth/2);
+    addFrameAnimation.call(this, v5, [this.boxWidth/2, -2, -this.boxDepth/2], [this.boxWidth/2, 0, -this.boxDepth/2], 500, 1000);
 
-    this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, -2, -this.boxDepth/2));
-    this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, -2, -this.boxDepth/2));
-    addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [-this.boxWidth/2, -2, -this.boxDepth/2], [-this.boxWidth/2, 0, -this.boxDepth/2], 1000, 1500);
+    var v6 = pushFrameVert(-this.boxWidth/2, -2, -this.boxDepth/2);
+    pushFrameVert(-this.boxWidth/2, -2, -this.boxDepth/2);
+    addFrameAnimation.call(this, v6, [-this.boxWidth/2, -2, -this.boxDepth/2], [-this.boxWidth/2, 0, -this.boxDepth/2], 1000, 1500);
 
-    this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, -2, this.boxDepth/2));
-    this.frameGeometry.vertices.push(new THREE.Vector3(-this.boxWidth/2, -2, this.boxDepth/2));
-    addFrameAnimation.call(this, this.frameGeometry.vertices[this.frameGeometry.vertices.length-1], [-this.boxWidth/2, -2, this.boxDepth/2], [-this.boxWidth/2, 0, this.boxDepth/2], 1500, 2000);
+    var v7 = pushFrameVert(-this.boxWidth/2, -2, this.boxDepth/2);
+    pushFrameVert(-this.boxWidth/2, -2, this.boxDepth/2);
+    addFrameAnimation.call(this, v7, [-this.boxWidth/2, -2, this.boxDepth/2], [-this.boxWidth/2, 0, this.boxDepth/2], 1500, 2000);
 
-    var line = new THREE.Line(this.frameGeometry, frameMaterial, THREE.LinePieces);
+    this.frameGeometry.setDrawRange(0, this.frameVertexCount);
+
+    var line = new THREE.LineSegments(this.frameGeometry, frameMaterial);
 
     this.scene.add(line);
 
@@ -491,31 +515,29 @@ Box.prototype.tick = function(){
 
         /* do the frame */
 
+        var framePositions = this.frameGeometry.attributes.position.array;
+
         for(var i = 0; i<this.frameSegments.length; i++){
             var fStartTime = this.frameSegments[i].startTime;
             var fEndTime = this.frameSegments[i].endTime;
 
             if(totalRunTime > fStartTime){
-                var point = this.frameSegments[i].point;
+                var vertIndex = this.frameSegments[i].vertIndex;
                 var func = this.frameSegments[i].func;
 
                 var newPoint = func(Math.min(totalRunTime,fEndTime) - fStartTime);
 
-                if(point.x !== newPoint.x || point.y !== newPoint.y || point.z !== newPoint.z){
-                    point.x = newPoint.x;
-                    point.y = newPoint.y;
-                    point.z = newPoint.z;
+                if(framePositions[vertIndex*3] !== newPoint.x || framePositions[vertIndex*3+1] !== newPoint.y || framePositions[vertIndex*3+2] !== newPoint.z){
+                    framePositions[vertIndex*3] = newPoint.x;
+                    framePositions[vertIndex*3+1] = newPoint.y;
+                    framePositions[vertIndex*3+2] = newPoint.z;
 
-                    this.frameGeometry.verticesNeedUpdate = true;
+                    this.frameGeometry.attributes.position.needsUpdate = true;
                 }
 
             }
         } 
 
-
-        /* do the particles */
-
-        // this.particleMaterial.opacity = Math.pow(percentComplete, 2) / 2;
 
         /* do the sides */
 
@@ -534,28 +556,36 @@ Box.prototype.tick = function(){
 
     /* move the particles inside */
 
-    for(var i = 0; i< this.particleGeometry.vertices.length; i++){
+    var particlePositions = this.particleGeometry.attributes.position.array;
+    var particleColorsData = this.particleGeometry.attributes.color.array;
+    var particleOpacities = this.particleGeometry.attributes.opacity.array;
+    var particleCount = particlePositions.length / 3;
+
+    for(var i = 0; i< particleCount; i++){
         var x = (i %this.boxWidth) - this.boxWidth/2;
         var z = (Math.floor(i / this.boxDepth) -this.boxDepth/2 );
         var y = Math.sin(Math.PI * 2 * (((totalRunTime / 100) % this.boxHeight)/this.boxHeight)) * this.boxHeight * Math.sin(x/8)*Math.cos(z/8) * (((this.boxWidth/2)-Math.abs(x))/(this.boxWidth/2)) * (((this.boxDepth/2)-Math.abs(z))/(this.boxDepth/2));
 
         var maxColors = this.particleColors.length - 1;
 
-        this.particleGeometry.vertices[i].x = x;
-        this.particleGeometry.vertices[i].y = y
-        this.particleGeometry.vertices[i].z = z;
+        particlePositions[i*3] = x;
+        particlePositions[i*3+1] = y;
+        particlePositions[i*3+2] = z;
 
         // fix that 36...
         if(!this.animationsDone){
-            this.shaderAttributes.opacity.value[i] = Math.min(1,(36 - Math.sqrt(Math.pow(x,2) + Math.pow(z,2)))/36 * Utils.sCurve(percentComplete) + Math.max(y,0)/10);
+            particleOpacities[i] = Math.min(1,(36 - Math.sqrt(Math.pow(x,2) + Math.pow(z,2)))/36 * Utils.sCurve(percentComplete) + Math.max(y,0)/10);
         }
-        this.shaderAttributes.color.value[i] = this.particleColors[Math.min(maxColors,Math.max(0,Math.floor(y)))];
+        var c = this.particleColors[Math.min(maxColors,Math.max(0,Math.floor(y)))];
+        particleColorsData[i*3] = c.r;
+        particleColorsData[i*3+1] = c.g;
+        particleColorsData[i*3+2] = c.b;
     }
     if(!this.animationsDone){
-        this.shaderAttributes.opacity.needsUpdate = true;
+        this.particleGeometry.attributes.opacity.needsUpdate = true;
     }
-    this.shaderAttributes.color.needsUpdate = true;
-    this.particleGeometry.verticesNeedUpdate = true;
+    this.particleGeometry.attributes.color.needsUpdate = true;
+    this.particleGeometry.attributes.position.needsUpdate = true;
 
 
 

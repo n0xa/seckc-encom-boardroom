@@ -1,5 +1,6 @@
 var Utils = require("./Utils");
-var moment = require("moment");
+var dayjs = require("dayjs");
+dayjs.extend(require("dayjs/plugin/advancedFormat"));
 _ = require("lodash/lodash.min.js");
 
 var StockChart = function(containerId, opts){
@@ -58,7 +59,7 @@ var StockChart = function(containerId, opts){
     for (var i = 0; i< this.opts.data.length; i++){
 
         if(q >= 0 && q !== parseInt(i / 92, 10)){
-            this.addFrame(moment().format("YYYYMMDD") + " Activity", frameData);
+            this.addFrame(dayjs().format("YYYYMMDD") + " Activity", frameData);
 
             this.frames[this.frames.length-1].id = "stock-chart-canvas" + q;
             this.frames[this.frames.length-1].div = document.createElement("div");
@@ -81,7 +82,7 @@ var StockChart = function(containerId, opts){
 
     }
 
-    this.addFrame(moment().format("dddd, MMMM Do YYYY") + " Activity", frameData);
+    this.addFrame(dayjs().format("dddd, MMMM Do YYYY") + " Activity", frameData);
 
     this.frames[this.frames.length-1].id = "stock-chart-canvas" + q;
     this.frames[this.frames.length-1].div = document.createElement("div");

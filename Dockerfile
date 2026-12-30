@@ -5,7 +5,7 @@ LABEL name="seckc-encom-boardroom-web"
 LABEL version="2.2.0"
 LABEL release="1"
 LABEL summary="SecKC ENCOM Boardroom Web Server"
-LABEL description="Public-facing web container with nginx, Node.js, grunt, and LetsEncrypt support for SecKC ENCOM Boardroom"
+LABEL description="Public-facing web container with nginx, Node.js, esbuild, and LetsEncrypt support for SecKC ENCOM Boardroom"
 LABEL authoritative-source-url="https://github.com/SecKC/chnserver"
 
 # Install packages
@@ -21,9 +21,6 @@ RUN apk --no-cache add \
     coreutils \
     shadow \
     gettext
-
-# Install grunt globally
-RUN npm install -g grunt-cli
 
 # Create nginx user and directories
 RUN adduser -D -s /bin/sh nginx || true

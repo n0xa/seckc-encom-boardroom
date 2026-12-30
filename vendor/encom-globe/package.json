@@ -1,0 +1,19 @@
+{
+  "name": "encom-globe",
+  "version": "0.5.4",
+  "description": "encom-globe (vendored copy of npm encom-globe 0.5.4, modernized for three.js r180+)",
+  "main": "src/Globe.js",
+  "repository": {
+    "type": "git",
+    "url": "git://github.com/arscan/encom-globe.git"
+  },
+  "author": "robscanlon@gmail.com",
+  "license": "MIT",
+  "dependencies": {
+    "hexasphere.js": "^0.2.2",
+    "quadtree2": "^0.5.4",
+    "vec2": "^1.5.0",
+    "pusher.color": "~0.2.4",
+    "tween.js": "~0.13.0"
+  }
+}
