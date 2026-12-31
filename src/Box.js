@@ -317,10 +317,10 @@ var Box = function(opts){
     var mesh3 = new THREE.Mesh(face3, this.sideMaterial);
     var mesh4 = new THREE.Mesh(face4, this.sideMaterial);
 
-    mesh1.position = {x: 0, y: 7*this.boxHeight/8, z: this.boxDepth/2};
-    mesh2.position = {x: 0, y: 7*this.boxHeight/8, z: -this.boxDepth/2};
-    mesh3.position = {x: -this.boxWidth/2, y: 7*this.boxHeight/8, z: 0};
-    mesh4.position = {x: this.boxWidth/2, y: 7*this.boxHeight/8, z: 0};
+    mesh1.position.set(0, 7*this.boxHeight/8, this.boxDepth/2);
+    mesh2.position.set(0, 7*this.boxHeight/8, -this.boxDepth/2);
+    mesh3.position.set(-this.boxWidth/2, 7*this.boxHeight/8, 0);
+    mesh4.position.set(this.boxWidth/2, 7*this.boxHeight/8, 0);
     mesh3.rotateY(Math.PI/2);
     mesh4.rotateY(Math.PI/2);
 

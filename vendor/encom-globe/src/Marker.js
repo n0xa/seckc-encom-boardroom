@@ -105,7 +105,7 @@ var Marker = function(lat, lon, text, altitude, previous, scene, _opts){
     });
 
     this.labelSprite = new THREE.Sprite(labelMaterial);
-    this.labelSprite.position = {x: point.x * altitude * 1.1, y: point.y*altitude*1.05 + (point.y < 0 ? -15 : 30), z: point.z * altitude * 1.1};
+    this.labelSprite.position.set(point.x * altitude * 1.1, point.y*altitude*1.05 + (point.y < 0 ? -15 : 30), point.z * altitude * 1.1);
     this.labelSprite.scale.set(labelCanvas.width, labelCanvas.height);
 
     new TWEEN.Tween( {opacity: 0})
